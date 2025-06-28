@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Job Board</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Custom Styles -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* Tailwind's slate-100 */
+        }
+        /* Simple animation for the loader */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .loader {
+            animation: spin 1s linear infinite;
+        }
+        /* Style for job description to prevent long text from breaking layout */
+        .job-description {
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;  
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        /* Ensure sidebar is scrollable on its own */
+        .sidebar {
+            height: calc(100vh - 5rem); /* Full height minus header height */
+        }
+        .job-card {
+             transition: opacity 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div class="flex h-screen bg-slate-100">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="fixed top-20 left-0 w-64 bg-white shadow-lg p-4 transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out z-30 sidebar overflow-y-auto">
+            <h2 class="text-lg font-bold text-slate-800 mb-4">Categories</h2>
+            <nav id="category-nav">
+                <!-- Categories will be inserted here by JavaScript -->
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col w-full md:ml-64">
+            <!-- Header Section -->
+            <header class="bg-white shadow-md sticky top-0 z-40">
+                <div class="container mx-auto px-4 sm:px-6 lg:px-8">
+                    <div class="flex items-center justify-between h-20">
+                        <div class="flex items-center">
+                            <button id="menu-toggle" class="md:hidden mr-4 text-slate-500 hover:text-indigo-600">
+                                <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                            </button>
+                            <svg class="h-8 w-8 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                            </svg>
+                            <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 ml-3">Global Job Board</h1>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="flex-1 overflow-y-auto container mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+                <!-- Job Listings Grid -->
+                <div id="job-listings" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8">
+                    <!-- Job cards will be inserted here by JavaScript -->
+                </div>
+
+                <!-- Loader -->
+                <div id="loader" class="flex justify-center items-center py-12">
+                    <div class="loader h-12 w-12 rounded-full border-4 border-t-4 border-t-indigo-600 border-slate-200"></div>
+                </div>
+                
+                <!-- Load More Button -->
+                <div id="load-more-container" class="text-center mt-12 hidden">
+                    <button id="load-more-btn" class="bg-indigo-600 text-white font-bold py-3 px-8 rounded-lg hover:bg-indigo-700 transition-all duration-300 shadow-lg hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-opacity-50">
+                        Load More Jobs
+                    </button>
+                </div>
+                
+                <!-- No More Jobs Message -->
+                <div id="no-more-jobs" class="text-center mt-12 text-slate-500 hidden">
+                    <p>You've reached the end of the list!</p>
+                </div>
+                
+                 <!-- No Jobs Found Message -->
+                <div id="no-jobs-found" class="text-center mt-12 text-slate-500 hidden">
+                    <p>No jobs found for this category. Try another one or load more jobs!</p>
+                </div>
+
+            </main>
+        </div>
+    </div>
+    
+    <!-- Overlay for mobile menu -->
+    <div id="overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-20 md:hidden"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM Elements
+            const jobListingsContainer = document.getElementById('job-listings');
+            const loader = document.getElementById('loader');
+            const loadMoreContainer = document.getElementById('load-more-container');
+            const loadMoreBtn = document.getElementById('load-more-btn');
+            const noMoreJobsMessage = document.getElementById('no-more-jobs');
+            const noJobsFoundMessage = document.getElementById('no-jobs-found');
+            const categoryNav = document.getElementById('category-nav');
+            const menuToggle = document.getElementById('menu-toggle');
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('overlay');
+
+            // --- STATE MANAGEMENT ---
+            let allJobs = []; // This will store all fetched jobs
+            let currentCategory = 'All Jobs';
+            let pageToFetch = 1;
+            let isFetching = false;
+            let hasMorePages = true;
+            
+            const categories = [
+                'All Jobs', 'Software', 'Customer Service', 'Design', 'Marketing', 'Sales', 'Product', 'Business', 'Data', 'DevOps', 'Human Resources', 'Finance', 'Writing'
+            ];
+
+            /**
+             * Initializes the application.
+             */
+            const init = async () => {
+                renderCategories();
+                setupEventListeners();
+                // Preload initial batch of jobs
+                await preloadJobs(); 
+                // By default, show "All Jobs"
+                selectCategory(document.querySelector('.category-link'));
+            };
+            
+            /**
+             * Sets up all necessary event listeners.
+             */
+            const setupEventListeners = () => {
+                loadMoreBtn.addEventListener('click', fetchJobs);
+                menuToggle.addEventListener('click', toggleSidebar);
+                overlay.addEventListener('click', toggleSidebar);
+            };
+
+            /**
+             * Toggles sidebar visibility on mobile screens.
+             */
+            const toggleSidebar = () => {
+                sidebar.classList.toggle('-translate-x-full');
+                overlay.classList.toggle('hidden');
+            };
+
+            /**
+             * Populates the sidebar with category links.
+             */
+            const renderCategories = () => {
+                categories.forEach(category => {
+                    const link = document.createElement('a');
+                    link.href = '#';
+                    link.textContent = category;
+                    // Use a simplified version for the data attribute for better matching
+                    link.dataset.category = category.toLowerCase().replace(/\s+/g, '');
+                    link.className = 'category-link block py-2 px-3 rounded-md text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-colors';
+                    link.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        selectCategory(link);
+                        if (window.innerWidth < 768) { // md breakpoint
+                           toggleSidebar();
+                        }
+                    });
+                    categoryNav.appendChild(link);
+                });
+            };
+            
+            /**
+             * Handles category selection by filtering and rendering jobs.
+             * @param {HTMLElement} categoryLinkElement - The category link element that was clicked.
+             */
+            const selectCategory = (categoryLinkElement) => {
+                currentCategory = categoryLinkElement.dataset.category;
+
+                // Update active link styling
+                document.querySelectorAll('.category-link').forEach(link => {
+                    link.classList.remove('bg-indigo-100', 'text-indigo-700', 'font-semibold');
+                });
+                categoryLinkElement.classList.add('bg-indigo-100', 'text-indigo-700', 'font-semibold');
+                
+                // Show/hide the load more button based on category
+                loadMoreContainer.style.display = (currentCategory === 'alljobs' && hasMorePages) ? 'block' : 'none';
+
+                renderFilteredJobs();
+            };
+
+            /**
+             * Preloads the initial batch of jobs (up to 1000) without rendering.
+             */
+            const preloadJobs = async () => {
+                isFetching = true;
+                loader.style.display = 'flex';
+
+                // Loop to fetch up to 10 pages for a total of 1000 jobs
+                for (let i = 0; i < 10; i++) {
+                    if (!hasMorePages) break; // Stop if API has no more pages
+                    try {
+                        const urlToFetch = `https://www.arbeitnow.com/api/job-board-api?page=${pageToFetch}`;
+                        const response = await fetch(urlToFetch);
+                        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+
+                        const { data, links } = await response.json();
+                        
+                        if (data && data.length > 0) {
+                            // Add unique new jobs to the master list
+                            data.forEach(job => {
+                                if (!allJobs.some(existingJob => existingJob.slug === job.slug)) {
+                                    allJobs.push(job);
+                                }
+                            });
+                            pageToFetch++;
+                            hasMorePages = !!links.next;
+                        } else {
+                            hasMorePages = false;
+                        }
+                    } catch (error) {
+                        console.error("Could not preload jobs:", error);
+                        hasMorePages = false; // Stop trying on error
+                        break; 
+                    }
+                }
+                
+                loader.style.display = 'none';
+                isFetching = false;
+            };
+
+            /**
+             * Fetches one more page of jobs when the "Load More" button is clicked.
+             */
+            const fetchJobs = async () => {
+                if (isFetching || !hasMorePages) return;
+
+                isFetching = true;
+                loader.style.display = 'flex';
+                loadMoreContainer.style.display = 'none';
+
+                try {
+                    const urlToFetch = `https://www.arbeitnow.com/api/job-board-api?page=${pageToFetch}`;
+                    const response = await fetch(urlToFetch);
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    
+                    const { data, links } = await response.json();
+                    
+                    if (data && data.length > 0) {
+                        data.forEach(job => {
+                            if (!allJobs.some(existingJob => existingJob.slug === job.slug)) {
+                                allJobs.push(job);
+                            }
+                        });
+                        pageToFetch++;
+                        hasMorePages = !!links.next;
+                    } else {
+                        hasMorePages = false;
+                    }
+
+                    // Re-render the view with the new data included
+                    renderFilteredJobs();
+                    
+                    // Update UI for loading more
+                    if (currentCategory === 'alljobs' && hasMorePages) {
+                        loadMoreContainer.style.display = 'block';
+                    } else if (!hasMorePages) {
+                        noMoreJobsMessage.style.display = 'block';
+                        loadMoreContainer.style.display = 'none';
+                    }
+
+                } catch (error) {
+                    console.error("Could not fetch jobs:", error);
+                    jobListingsContainer.innerHTML += `<p class="text-red-500 text-center col-span-full">Failed to load more jobs.</p>`;
+                } finally {
+                    isFetching = false;
+                    loader.style.display = 'none';
+                }
+            };
+            
+            /**
+             * Filters the master job list and renders the results.
+             */
+            const renderFilteredJobs = () => {
+                jobListingsContainer.innerHTML = ''; // Clear existing listings
+                noJobsFoundMessage.style.display = 'none';
+
+                let filteredJobs = allJobs;
+
+                // If a specific category is selected (and not 'All Jobs'), filter the master list
+                if (currentCategory !== 'alljobs') {
+                    const searchTerm = currentCategory;
+                    filteredJobs = allJobs.filter(job => 
+                        job.tags.some(tag => tag.toLowerCase().replace(/[\s/]+/g, '').includes(searchTerm)) ||
+                        job.title.toLowerCase().includes(searchTerm)
+                    );
+                }
+
+                if (filteredJobs.length > 0) {
+                    renderJobCards(filteredJobs);
+                } else {
+                    noJobsFoundMessage.style.display = 'block';
+                }
+            };
+
+            /**
+             * Creates and appends job cards to the DOM.
+             * @param {Array<Object>} jobs - An array of job objects to render.
+             */
+            const renderJobCards = (jobs) => {
+                const fragment = document.createDocumentFragment();
+                jobs.forEach(job => {
+                    const card = document.createElement('div');
+                    card.className = 'job-card bg-white p-6 rounded-lg shadow-md hover:shadow-xl transition-shadow duration-300 flex flex-col transform hover:-translate-y-1';
+                    
+                    let tagsHTML = '';
+                    if (job.remote) {
+                        tagsHTML += `<span class="bg-green-100 text-green-800 text-xs font-semibold mr-2 mb-2 px-2.5 py-0.5 rounded-full">Remote</span>`;
+                    }
+                    if (job.job_types) {
+                        job.job_types.forEach(type => {
+                            tagsHTML += `<span class="bg-indigo-100 text-indigo-800 text-xs font-semibold mr-2 mb-2 px-2.5 py-0.5 rounded-full capitalize">${type.replace(/_/g, ' ')}</span>`;
+                        });
+                    }
+
+                    card.innerHTML = `
+                        <div class="flex-grow">
+                            <h3 class="text-lg font-bold text-slate-900">${job.title}</h3>
+                            <p class="text-md font-medium text-slate-600 mt-1">${job.company_name}</p>
+                            <p class="text-sm text-slate-500 mt-2 flex items-center">
+                                <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                ${job.location || 'Not specified'}
+                            </p>
+                            <div class="mt-4 flex flex-wrap">${tagsHTML}</div>
+                            <p class="text-slate-600 mt-4 job-description">${stripHtml(job.description)}</p>
+                        </div>
+                        <div class="mt-6 pt-4 border-t border-slate-200 flex justify-between items-center">
+                             <p class="text-xs text-slate-400">Posted: ${timeAgo(job.created_at)}</p>
+                            <a href="${job.url}" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold text-indigo-600 hover:text-indigo-800">
+                                View Details &rarr;
+                            </a>
+                        </div>
+                    `;
+                    fragment.appendChild(card);
+                });
+                jobListingsContainer.appendChild(fragment);
+            };
+
+            const stripHtml = (html) => {
+                if(!html) return "No description available.";
+                let doc = new DOMParser().parseFromString(html, 'text/html');
+                return doc.body.textContent || "";
+            };
+
+            const timeAgo = (timestamp) => {
+                const seconds = Math.floor((new Date() - new Date(timestamp * 1000)) / 1000);
+                let interval = seconds / 31536000;
+                if (interval > 1) return Math.floor(interval) + " years ago";
+                interval = seconds / 2592000;
+                if (interval > 1) return Math.floor(interval) + " months ago";
+                interval = seconds / 86400;
+                if (interval > 1) return Math.floor(interval) + " days ago";
+                interval = seconds / 3600;
+                if (interval > 1) return Math.floor(interval) + " hours ago";
+                interval = seconds / 60;
+                if (interval > 1) return Math.floor(interval) + " minutes ago";
+                return Math.floor(seconds) + " seconds ago";
+            };
+
+            // Start the application
+            init();
+        });
+    </script>
+</body>
+</html>
